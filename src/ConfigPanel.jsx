@@ -28,11 +28,11 @@ const StyledTrack = styled.div`
   top: 0;
   bottom: 0;
   background: ${props =>
-    props.index === 2 ? '#64d74a' : props.index === 1 ? '#daa520' : '#167c13'};
+    props.$index === 2 ? '#64d74a' : props.$index === 1 ? '#daa520' : '#167c13'};
   border-radius: 999px;
 `;
 
-const Track = (props, state) => <StyledTrack {...props} index={state.index} />;
+const Track = (props, state) => <StyledTrack {...props} $index={state.index} />;
 
 const ReasonCounters = styled.span`
   font-size: 1rem;
@@ -78,9 +78,9 @@ function ConfigPanel(props) {
         onAfterChange={handleChange}
       />
       <FlexContainer>
-        <ReasonCounters>Counters</ReasonCounters>
-        <ReasonMeta>Pro Meta</ReasonMeta>
-        <ReasonPubMeta>Pub Meta</ReasonPubMeta>
+        <ReasonCounters>Head-to-head</ReasonCounters>
+        <ReasonMeta>Pro Picks/Bans</ReasonMeta>
+        <ReasonPubMeta>Ranked Wins</ReasonPubMeta>
       </FlexContainer>
       <FlexContainer style={{ marginLeft: '4em', marginRight: '4em' }}>
         <ReasonCounters>

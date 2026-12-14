@@ -17,12 +17,8 @@ function RecommendPanel(props) {
       {props.recommendations.map(recommendation => (
         <RecommendEntry
           key={recommendation.heroId}
-          heroId={recommendation.heroId}
-          name={recommendation.name}
-          winrate={recommendation.winrate}
-          imageName={recommendation.short_name}
-          reasonList={recommendation.reasonList}
-        ></RecommendEntry>
+          recommendation={recommendation}
+        />
       ))}
     </RecommendationsList>
   );

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import Select from 'react-select';
 import styled from 'styled-components';
 
@@ -32,31 +32,18 @@ const customStyles = {
   }),
 };
 
-function HeroSelector(props) {
-  const [selected, setSelected] = useState(null);
-
-  const handleChange = selection => {
-    if (selected && !selection) {
-      props.removeFromTeam(selected.value, props.team);
-    } else if (selected && selection) {
-      props.addToTeam(selection.value, props.team, selected.value);
-    } else if (!selected && selection) {
-      props.addToTeam(selection.value, props.team, -1);
-    }
-    setSelected(selection);
-  };
-
+function HeroSelector({ label, selected, picked, options, onChange }) {
   return (
     <DotaSelect
+      aria-label={label}
       styles={customStyles}
       value={selected}
-      onChange={handleChange}
-      isClearable="true"
+      onChange={onChange}
+      isClearable
+      isDisabled={!options.length}
+      isOptionDisabled={option => option.value !== selected?.value && picked.has(option.value)}
       placeholder=""
-      options={props.options.map(option => ({
-        value: option.id,
-        label: option.localized_name,
-      }))}
+      options={options}
       theme={theme => ({
         ...theme,
         colors: {

@@ -33,6 +33,10 @@ a:active {
 .team-title {
   color: #fefefe;
 }
+.draft-note {
+  color: #fefefe;
+  margin: 0.75rem;
+}
 .left {
   margin-left: 0.75rem;
   grid-area: left;
