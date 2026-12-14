@@ -1,8 +1,9 @@
 import React, { useState } from 'react'
 import styled from '@emotion/styled'
-import ReactSlider from 'react-slider'
+import ReactSlider, { ReactSliderProps } from 'react-slider'
 
-const StyledSlider = styled(ReactSlider)`
+type SliderValue = number[]
+const StyledSlider = styled(ReactSlider<SliderValue>)`
   width: 90%;
   height: 1.5rem;
   margin-top: 0.5rem;
@@ -20,30 +21,28 @@ const StyledThumb = styled.div`
   cursor: grab;
 `
 
-const Thumb = (props: any, state: any) => (
-  <StyledThumb {...props}>{state.valueNow}</StyledThumb>
+type RenderThumb = NonNullable<ReactSliderProps<number[]>['renderThumb']>
+type RenderTrack = NonNullable<ReactSliderProps<number[]>['renderTrack']>
+
+const renderThumb: RenderThumb = ({ key, ...props }, state) => (
+  <StyledThumb key={key} {...props} as="div">{state.valueNow}</StyledThumb>
 )
 
-const StyledTrack = styled.div`
+const StyledTrack = styled.div<{ index: number }>`
   top: 0;
   bottom: 0;
-  background: ${(props: any) =>
-    props.index === 2 ? '#64d74a' : props.index === 1 ? '#daa520' : '#167c13'};
+  background: ${({ index }) =>
+    index === 2 ? '#64d74a' : index === 1 ? '#daa520' : '#167c13'};
   border-radius: 999px;
 `
 
-const Track = (props: any, state: any) => (
-  <StyledTrack {...props} index={state.index} />
+const renderTrack: RenderTrack = ({ key, ...props }, state) => (
+  <StyledTrack key={key} {...props} as="div" index={state.index} />
 )
 
 const ReasonCounters = styled.span`
   font-size: 1rem;
   color: #167c13;
-`
-
-const ReasonSynergizes = styled.span`
-  font-size: 1rem;
-  color: #598307;
 `
 
 const ReasonMeta = styled.span`
@@ -67,58 +66,42 @@ const FlexContainer = styled.div`
 type ConfigPanelProps = {
   onChange: (
     counterWeight: number,
-    synergyWeight: number,
     proWeight: number,
     pubWeight: number
   ) => void
 }
 
 function ConfigPanel(props: ConfigPanelProps) {
-  const [counterWeight, setCounterWeight] = useState(40)
-  const [synergyWeight, setSynergyWeight] = useState(20)
+  const [counterWeight, setCounterWeight] = useState(60)
   const [proWeight, setProWeight] = useState(20)
   const [pubWeight, setPubWeight] = useState(20)
 
-  const handleChange = (value: number | readonly number[]): void => {
-    if (Array.isArray(value)) {
-      props.onChange(
-        value[0],
-        value[1] - value[0],
-        value[2] - value[1],
-        100 - value[2]
-      )
-      setCounterWeight(value[0])
-      setSynergyWeight(value[1] - value[0])
-      setProWeight(value[2] - value[1])
-      setPubWeight(100 - value[2])
-    }
+  const handleChange = ([counterEnd, proEnd]: number[]) => {
+    const pro = proEnd - counterEnd
+    const pub = 100 - proEnd
+    props.onChange(counterEnd, pro, pub)
+    setCounterWeight(counterEnd)
+    setProWeight(pro)
+    setPubWeight(pub)
   }
 
   return (
     <div>
       <StyledSlider
-        defaultValue={[
-          counterWeight,
-          counterWeight + synergyWeight,
-          counterWeight + synergyWeight + proWeight
-        ]}
-        renderTrack={Track}
-        renderThumb={Thumb}
+        defaultValue={[counterWeight, counterWeight + proWeight]}
+        renderTrack={renderTrack}
+        renderThumb={renderThumb}
         onAfterChange={handleChange}
       />
       <FlexContainer>
-        <ReasonCounters>Counters</ReasonCounters>
-        <ReasonSynergizes>Synergy</ReasonSynergizes>
-        <ReasonMeta>Pro Meta</ReasonMeta>
-        <ReasonPubMeta>Pub Meta</ReasonPubMeta>
+        <ReasonCounters>Head-to-head</ReasonCounters>
+        <ReasonMeta>Pro Picks/Bans</ReasonMeta>
+        <ReasonPubMeta>Ranked Wins</ReasonPubMeta>
       </FlexContainer>
       <FlexContainer style={{ marginLeft: '4em', marginRight: '4em' }}>
         <ReasonCounters>
           <strong>{counterWeight}%</strong>
         </ReasonCounters>
-        <ReasonSynergizes>
-          <strong>{synergyWeight}%</strong>
-        </ReasonSynergizes>
         <ReasonMeta>
           <strong>{proWeight}%</strong>
         </ReasonMeta>

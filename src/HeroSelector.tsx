@@ -1,16 +1,16 @@
-import React, { useState } from 'react'
+import React from 'react'
 import Select, { StylesConfig } from 'react-select'
 import styled from '@emotion/styled'
-import { Option } from './types'
+import type { Hero } from './types'
 
-const DotaSelect = styled(Select)`
+const DotaSelect = styled(Select<Hero, false>)`
   padding: 0.25em;
   margin-left: 0.5em;
   margin-right: 0.5em;
   color: #a0a3a6;
 `
 
-const customStyles: StylesConfig = {
+const customStyles: StylesConfig<Hero, false> = {
   control: (base, state) => ({
     ...base,
     background: '#2F363D',
@@ -34,38 +34,25 @@ const customStyles: StylesConfig = {
 }
 
 type HeroSelectorProps = {
-  key: number
-  removeFromTeam: (heroId: number, team: number) => void
-  addToTeam: (heroId: number, team: number, oldHeroId: number) => void
-  team: number
-  options: Option[]
+  label: string
+  selected: Hero | null
+  picked: ReadonlySet<number>
+  options: Hero[]
+  onChange: (hero: Hero | null) => void
 }
 
-function HeroSelector(props: HeroSelectorProps) {
-  const [selected, setSelected] = useState<any>(null)
-
-  const handleChange = (option: any) => {
-    if (selected && !option) {
-      props.removeFromTeam(selected.value, props.team)
-    } else if (selected && option) {
-      props.addToTeam(option.value, props.team, selected.value)
-    } else if (!selected && option) {
-      props.addToTeam(option.value, props.team, -1)
-    }
-    setSelected(option)
-  }
-
+function HeroSelector({ label, selected, picked, options, onChange }: HeroSelectorProps) {
   return (
     <DotaSelect
+      aria-label={label}
       styles={customStyles}
       value={selected}
-      onChange={handleChange}
-      isClearable={true}
+      onChange={onChange}
+      isClearable
+      isDisabled={!options.length}
+      isOptionDisabled={option => option.value !== selected?.value && picked.has(option.value)}
       placeholder=""
-      options={props.options.map((option) => ({
-        value: option.heroId,
-        label: option.localized_name
-      }))}
+      options={options}
       theme={(theme) => ({
         ...theme,
         colors: {

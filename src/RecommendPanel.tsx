@@ -1,6 +1,7 @@
 import React from 'react';
 import styled from '@emotion/styled';
 import RecommendEntry from './RecommendEntry';
+import type { Recommendation } from './types';
 
 const RecommendationsList = styled.ul`
   margin-left: -40px;
@@ -10,20 +11,6 @@ const RecommendationsList = styled.ul`
   color: #fefefe;
   list-style-type: none;
 `;
-
-type Reason = {
-  name: string;
-  winrate: number;
-  team: string;
-};
-
-type Recommendation = {
-  heroId: number;
-  name: string;
-  winrate: number;
-  short_name: string;
-  reasonList: Reason[];
-};
 
 type RecommendPanelProps = {
   recommendations: Recommendation[];
@@ -35,12 +22,8 @@ function RecommendPanel(props: RecommendPanelProps) {
       {props.recommendations.map(recommendation => (
         <RecommendEntry
           key={recommendation.heroId}
-          heroId={recommendation.heroId}
-          name={recommendation.name}
-          winrate={recommendation.winrate}
-          imageName={recommendation.short_name}
-          reasonList={recommendation.reasonList}
-        ></RecommendEntry>
+          recommendation={recommendation}
+        />
       ))}
     </RecommendationsList>
   );

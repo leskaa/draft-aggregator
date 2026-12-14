@@ -1,221 +1,131 @@
-import React, { useState, useEffect } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 
-import {
-  OpenDotaHeroStats,
-  Option,
-  ProPickRate,
-  PubWinRate,
-  MatchupSet,
-  StratzDryad,
-  Recommendation
-} from './types'
+import { fetchHeroes, fetchMatchups, rankHeroes } from './draft'
+import type { Matchups } from './draft'
+import type { Hero } from './types'
 import HeroSelector from './HeroSelector'
 import RecommendPanel from './RecommendPanel'
 import ConfigPanel from './ConfigPanel'
 
 import './App.css'
 
+const TEAM_SIZE = 5
+const TEAMS = [
+  { heading: 'Allies', label: 'Ally', area: 'top-right' },
+  { heading: 'Opponents', label: 'Opponent', area: 'bottom-right' }
+]
+const EMPTY_DRAFT = Array<Hero | null>(TEAM_SIZE * TEAMS.length).fill(null)
+const EMPTY_ROSTER: Hero[] = []
+type MatchupState = 'loading' | 'failed' | Matchups
+
 function App() {
-  const [options, setOptions] = useState<Option[]>([])
-  const [proPickRate, setProPickRate] = useState<ProPickRate[]>([])
-  const [pubWinRate, setPubWinRate] = useState<PubWinRate[]>([])
-  const [synergies, setSynergies] = useState<MatchupSet[]>([])
-  const [counters, setCounters] = useState<MatchupSet[]>([])
-  const [weightConfigs, setWeightConfigs] = useState<number[]>([40, 20, 20, 20])
+  const [roster, setRoster] = useState<Hero[] | 'loading' | 'failed'>('loading')
+  const [rosterAttempt, setRosterAttempt] = useState(0)
+  const [draft, setDraft] = useState(EMPTY_DRAFT)
+  const [matchupData, setMatchupData] = useState<Partial<Record<number, MatchupState>>>({})
+  const [weights, setWeights] = useState([60, 20, 20])
+  const controller = useRef<AbortController | null>(null)
 
-  const averageProContestedRate =
-    proPickRate.reduce((acc, cur) => acc + cur.picks + cur.bans, 0) /
-    proPickRate.length
+  useEffect(() => {
+    const request = new AbortController()
+    controller.current = request
+    fetchHeroes(request.signal).then(
+      heroes => { if (!request.signal.aborted) setRoster(heroes) },
+      () => { if (!request.signal.aborted) setRoster('failed') }
+    )
+    return () => request.abort()
+  }, [rosterAttempt])
 
-  let recommendations: Recommendation[] = []
-
-  const teamData: MatchupSet[] = [...counters, ...synergies]
-
-  if (teamData.length !== 0) {
-    recommendations = options
-      .filter((option) => {
-        return !teamData.some(
-          (matchupSet) => matchupSet.heroId === option.heroId
-        )
-      })
-      .map((option) => ({
-        heroId: option.heroId,
-        name: option.localized_name,
-        short_name: option.short_name,
-        winrate: option.base_winrate,
-        reasonList: [
-          { heroId: 0, name: 'Anti-Mage', team: 'Synergy', winrate: 0.5 }
-        ]
-      }))
+  const loadMatchups = (heroId: number) => {
+    const request = controller.current
+    if (!request) return
+    setMatchupData(current => ({ ...current, [heroId]: 'loading' }))
+    const save = (result: MatchupState) => {
+      if (!request.signal.aborted) {
+        setMatchupData(current => ({ ...current, [heroId]: result }))
+      }
+    }
+    fetchMatchups(heroId, request.signal).then(save, () => save('failed'))
   }
 
-  // TODO: Improve selection option logic
-  // https://stackoverflow.com/questions/26137309/remove-selected-option-from-another-select-box
-  const removeFromTeam = (heroId: number, team: number) => {
-    if (team === 0) {
-      setSynergies(
-        synergies.filter((matchupSet) => matchupSet.heroId !== heroId)
-      )
-    } else if (team === 1) {
-      setCounters(counters.filter((matchupSet) => matchupSet.heroId !== heroId))
+  const selectHero = (slot: number, hero: Hero | null) => {
+    setDraft(current => current.map((pick, index) => index === slot ? hero : pick))
+    if (slot >= TEAM_SIZE && hero && matchupData[hero.value] === undefined) {
+      loadMatchups(hero.value)
     }
   }
 
-  // TODO: Add loading to deal with api delay
-  const addToTeam = (heroId: number, team: number, oldHeroId: number) => {
-    // TODO: Using Stratz API
-    fetch(`http://localhost:9999/.netlify/functions/matchups/${heroId}`)
-      .then((response) => {
-        if (response.ok) {
-          return response.json()
-        } else {
-          throw new Error('Non-200 Response')
-        }
-      })
-      .then((data) => {
-        const synergyData = data.heroStats.matchUp[0].with
-        const counterData = data.heroStats.matchUp[0].vs
-        if (team === 0) {
-          setCounters([
-            ...counters.filter((matchupSet) => matchupSet.heroId !== oldHeroId),
-            {
-              heroId: heroId,
-              team: team,
-              matchups: counterData.map((stratzDryad: StratzDryad) => ({
-                heroId: stratzDryad.heroId2,
-                winrate: stratzDryad.winCount / stratzDryad.matchCount
-              }))
-            }
-          ])
-        }
-        if (team === 1) {
-          setSynergies([
-            ...synergies.filter(
-              (matchupSet) => matchupSet.heroId !== oldHeroId
-            ),
-            {
-              heroId: heroId,
-              team: team,
-              matchups: synergyData.map((stratzDryad: StratzDryad) => ({
-                heroId: stratzDryad.heroId2,
-                winrate: stratzDryad.winCount / stratzDryad.matchCount
-              }))
-            }
-          ])
-        }
-      })
-      .catch((error) => console.log('Netlify matchups fetch failed: ' + error))
-  }
+  const picked = new Set<number>()
+  const opponents: { hero: Hero; matchups: Matchups }[] = []
+  const failed: Hero[] = []
+  let loadingMatchups = false
+  draft.forEach((hero, slot) => {
+    if (!hero) return
+    picked.add(hero.value)
+    if (slot < TEAM_SIZE) return
+    const matchups = matchupData[hero.value]
+    if (matchups === 'failed') failed.push(hero)
+    else if (matchups === 'loading') loadingMatchups = true
+    else if (matchups) opponents.push({ hero, matchups })
+  })
 
-  useEffect(() => {
-    fetch('https://api.opendota.com/api/heroStats')
-      .then((response) => {
-        if (response.ok) {
-          return response.json()
-        } else {
-          throw new Error('Non-200 Response')
-        }
-      })
-      .then((data: OpenDotaHeroStats[]) => {
-        setOptions(
-          Object.values(data).map((openDotaHeroStats: OpenDotaHeroStats) => ({
-            heroId: openDotaHeroStats.id,
-            localized_name: openDotaHeroStats.localized_name,
-            short_name: openDotaHeroStats.name.substring(14),
-            base_winrate:
-              openDotaHeroStats.pro_pick > 10
-                ? openDotaHeroStats.pro_win / openDotaHeroStats.pro_pick
-                : 0.5
-          }))
-        )
-        setProPickRate(
-          data.map((openDotaHeroStats: OpenDotaHeroStats) => ({
-            heroId: openDotaHeroStats.id,
-            picks: openDotaHeroStats.pro_pick,
-            bans: openDotaHeroStats.pro_ban
-          }))
-        )
-        setPubWinRate(
-          data.map((openDotaHeroStats: OpenDotaHeroStats) => {
-            const {
-              id: heroId,
-              '8_win': immortalWins,
-              '7_win': divineWins,
-              '6_win': ancientWins,
-              '5_win': legendWins,
-              '8_pick': immortalPicks,
-              '7_pick': divinePicks,
-              '6_pick': ancientPicks,
-              '5_pick': legendPicks
-            } = openDotaHeroStats
-            return {
-              heroId,
-              winrate:
-                (immortalWins + divineWins + ancientWins + legendWins) /
-                (immortalPicks + divinePicks + ancientPicks + legendPicks)
-            }
-          })
-        )
-      })
-      .catch((error) =>
-        console.log('OpenDota API heroStats fetch failed: ' + error)
-      )
-  }, [])
-
-  const handleConfigChange = (
-    counterWeight: number,
-    synergyWeight: number,
-    proWeight: number,
-    pubWeight: number
-  ) => {
-    setWeightConfigs([counterWeight, synergyWeight, proWeight, pubWeight])
-  }
+  const heroes = Array.isArray(roster) ? roster : EMPTY_ROSTER
+  const recommendations = picked.size ? rankHeroes(heroes, picked, opponents, weights) : []
 
   return (
-    <div>
-      <div className="container">
-        <div className="header">
-          <h1>
-            <span className="dota-title">Dota 2</span> Draft Strategy Tool
-          </h1>
-        </div>
-        <div className="config">
-          <p className="team-title">Configure Weights</p>
-          <ConfigPanel onChange={handleConfigChange} />
-        </div>
-        <div className="top-right">
-          <p className="team-title">Allies</p>
-          {[...Array(5)].map((e, i) => (
+    <div className="container">
+      <div className="header">
+        <h1><span className="dota-title">Dota 2</span> Draft Strategy Tool</h1>
+      </div>
+      <div className="config">
+        <p className="team-title">Configure Weights</p>
+        <ConfigPanel onChange={(counter, pro, pub) => setWeights([counter, pro, pub])} />
+        <p className="draft-note">Data from OpenDota. Ally picks are excluded from recommendations; ally synergy is not scored.</p>
+      </div>
+      {TEAMS.map(({ heading, label, area }, team) => (
+        <div className={area} key={area}>
+          <p className="team-title">{heading}</p>
+          {draft.slice(team * TEAM_SIZE, (team + 1) * TEAM_SIZE).map((hero, index) => (
             <HeroSelector
-              key={i}
-              removeFromTeam={removeFromTeam}
-              addToTeam={addToTeam}
-              options={options}
-              team={0}
-            ></HeroSelector>
+              key={index}
+              label={`${label} ${index + 1}`}
+              selected={hero}
+              picked={picked}
+              options={heroes}
+              onChange={selection => selectHero(team * TEAM_SIZE + index, selection)}
+            />
           ))}
         </div>
-        <div className="bottom-right">
-          <p className="team-title">Opponents</p>
-          {[...Array(5)].map((e, i) => (
-            <HeroSelector
-              key={i}
-              removeFromTeam={removeFromTeam}
-              addToTeam={addToTeam}
-              options={options}
-              team={1}
-            ></HeroSelector>
-          ))}
-        </div>
-        <div className="left">
-          <RecommendPanel recommendations={recommendations}></RecommendPanel>
-        </div>
-        <div className="bottom-bar">
-          <h3>
-            © {new Date().getFullYear()}{' '}
-            <a href="https://github.com/leskaa">@leskaa</a>
-          </h3>
-        </div>
+      ))}
+      <div className="left">
+        <h2 className="team-title">Draft score (out of 100)</h2>
+        {roster === 'loading' && <p className="draft-note" role="status">Loading heroes…</p>}
+        {roster === 'failed' && (
+          <p className="draft-note" role="status">
+            Could not load heroes from OpenDota.{' '}
+            <button onClick={() => {
+              setRoster('loading')
+              setRosterAttempt(attempt => attempt + 1)
+            }}>Retry</button>
+          </p>
+        )}
+        {Array.isArray(roster) && !picked.size && (
+          <p className="draft-note">Pick a hero to see recommendations.</p>
+        )}
+        {loadingMatchups && <p className="draft-note" role="status">Loading opponent matchups…</p>}
+        {failed.length > 0 && (
+          <p className="draft-note" role="status">
+            Could not load matchup data for {failed.map(hero => hero.label).join(', ')}.{' '}
+            <button onClick={() => failed.forEach(hero => loadMatchups(hero.value))}>Retry</button>
+          </p>
+        )}
+        {picked.size > 0 && !loadingMatchups && recommendations.length === 0 && (
+          <p className="draft-note">No data available for the current picks and weights.</p>
+        )}
+        <RecommendPanel recommendations={recommendations} />
+      </div>
+      <div className="bottom-bar">
+        <h3>© {new Date().getFullYear()} <a href="https://github.com/leskaa">@leskaa</a></h3>
       </div>
     </div>
   )

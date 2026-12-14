@@ -6,19 +6,14 @@
   "dependencies": {
     "@emotion/react": "11.10.5",
     "@emotion/styled": "11.10.5",
-    "@netlify/functions": "^1.3.0",
-    "graphql": "^16.6.0",
-    "graphql-request": "^5.0.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-modal": "^3.11.1",
     "react-select": "^5.7.0",
-    "react-slider": "^2.0.4",
-    "zustand": "^4.1.5"
+    "react-slider": "^2.0.4"
   },
   "scripts": {
     "dev": "vite",
-    "backend:dev": "netlify functions:serve",
     "build": "tsc && vite build",
     "preview": "vite preview"
   },

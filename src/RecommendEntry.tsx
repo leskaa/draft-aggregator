@@ -3,6 +3,7 @@ import styled from '@emotion/styled'
 import Modal from 'react-modal'
 
 import BreakdownInfo from './BreakdownInfo'
+import type { Recommendation } from './types'
 
 Modal.setAppElement('#root')
 
@@ -25,25 +26,23 @@ const modalStyles = {
   }
 }
 
-const NameList = styled.li`
+const EntryButton = styled.button`
   font-family: 'Gothic A1', sans-serif;
   font-size: 1.75em;
-  border: 5px solid;
-  border-bottom: 5px solid;
+  border: 5px solid #2f363d;
   margin-bottom: -5px;
-  border-color: #2f363d;
-  box-decoration-break: clone;
-  list-style-type: none;
-  height: 33px;
+  padding: 0;
+  width: 100%;
+  height: 43px;
   display: flex;
-  flex-direction: row;
   align-items: center;
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
 
   &:hover {
-    position: relative;
     border-color: #41484e;
-    z-index: 5;
-    position: relative;
   }
 `
 
@@ -68,16 +67,8 @@ const ReasonCounters = styled(Reason)`
   color: #167c13;
 `
 
-const ReasonSynergizes = styled(Reason)`
-  color: #598307;
-`
-
 const ReasonCountered = styled(Reason)`
   color: #a52a2a;
-`
-
-const ReasonAntiSynergy = styled(Reason)`
-  color: #4682b4;
 `
 
 const ReasonMeta = styled(Reason)`
@@ -96,137 +87,54 @@ const ReasonNotPubMeta = styled(Reason)`
   color: #476291;
 `
 
-const Winrate = styled.span`
+const Score = styled.span`
   margin-left: auto;
-  order: 3;
+  padding-right: 0.25em;
 `
 
-type Reason = {
-  name: string
-  winrate: number
-  team: string
-}
-
-type RecommendEntryProps = {
-  heroId: number
-  name: string
-  winrate: number
-  imageName: string
-  reasonList: Reason[]
-}
-
-function RecommendEntry(props: RecommendEntryProps) {
+function RecommendEntry({ recommendation }: { recommendation: Recommendation }) {
   const [isOpen, setIsOpen] = useState(false)
+  const { name, imageName, score, reasons } = recommendation
+  const imageURL = `https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/${imageName}.png`
 
-  const openModal = () => {
-    setIsOpen(true)
-  }
-
-  const closeModal = () => {
-    setIsOpen(false)
-  }
-
-  const imageURL = `https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/${props.imageName}.png`
-
-  const topReasons = props.reasonList
-    .sort((a, b) => Math.abs(b.winrate - 0.5) - Math.abs(a.winrate - 0.5))
-    .filter((reason) => Math.abs(reason.winrate - 0.5) > 0.04)
+  const topReasons = reasons
+    .filter(reason => Math.abs(reason.value - 0.5) > 0.04)
+    .sort((a, b) => Math.abs(b.value - 0.5) - Math.abs(a.value - 0.5))
     .slice(0, 2)
 
   return (
-    <div>
-      <NameList key={props.heroId} onClick={openModal}>
-        <img src={imageURL} alt={props.name} height={33}></img>
-        <Name>{props.name}</Name>
-        {topReasons.map((e, i) => {
-          if (e.team === 'pub') {
-            if (e.winrate > 0.5) {
-              return (
-                <ReasonPubMeta key={i}>
-                  Pub <strong>Meta </strong>
-                </ReasonPubMeta>
-              )
-            }
+    <li>
+      <EntryButton type="button" onClick={() => setIsOpen(true)}>
+        <img src={imageURL} alt="" height={33} />
+        <Name>{name}</Name>
+        {topReasons.map((reason, index) => {
+          if (reason.type === 'counter') {
+            const Tag = reason.value > 0.5 ? ReasonCounters : ReasonCountered
             return (
-              <ReasonNotPubMeta key={i}>
-                Poor Pub
-                <br />
-                <strong>Winrate </strong>
-              </ReasonNotPubMeta>
+              <Tag key={index}>
+                {reason.value > 0.5 ? 'Strong vs.' : 'Weak vs.'}<br />
+                <strong>{reason.name}</strong>
+              </Tag>
             )
           }
-          if (e.team === 'meta') {
-            if (e.winrate > 0.5) {
-              return (
-                <ReasonMeta key={i}>
-                  Pro{' '}
-                  <strong>
-                    Meta{' '}
-                    <span role="img" aria-label="Sparkle">
-                      ✨
-                    </span>
-                  </strong>
-                </ReasonMeta>
-              )
-            }
-            return (
-              <ReasonNotMeta key={i}>
-                Not{' '}
-                <strong>
-                  Meta{' '}
-                  <span role="img" aria-label="Eggplant">
-                    🍆
-                  </span>
-                </strong>
-              </ReasonNotMeta>
-            )
+          if (reason.type === 'pub') {
+            const Tag = reason.value > 0.5 ? ReasonPubMeta : ReasonNotPubMeta
+            return <Tag key={index}>{reason.value > 0.5 ? 'High ranked win rate' : 'Low ranked win rate'}</Tag>
           }
-          if (e.team === 'counter') {
-            if (e.winrate > 0.5) {
-              return (
-                <ReasonCounters key={i}>
-                  Counters <br />
-                  <strong>{e.name}</strong>
-                </ReasonCounters>
-              )
-            }
-            return (
-              <ReasonCountered key={i}>
-                Countered <br />
-                <strong>{e.name} </strong>
-              </ReasonCountered>
-            )
-          }
-          if (e.winrate > 0.5) {
-            return (
-              <ReasonSynergizes key={i}>
-                Synergy <br />
-                <strong>{e.name}</strong>
-              </ReasonSynergizes>
-            )
-          }
-          return (
-            <ReasonAntiSynergy key={i}>
-              Anti-Synergy <br />
-              <strong>{e.name}</strong>
-            </ReasonAntiSynergy>
-          )
+          const Tag = reason.value > 0.5 ? ReasonMeta : ReasonNotMeta
+          return <Tag key={index}>{reason.value > 0.5 ? 'High pro contest score' : 'Low pro contest score'}</Tag>
         })}
-        <Winrate>{(props.winrate * 100).toString().substr(0, 4)}%</Winrate>
-      </NameList>
+        <Score>{(score * 100).toFixed(1)}</Score>
+      </EntryButton>
       <Modal
         isOpen={isOpen}
-        onRequestClose={closeModal}
+        onRequestClose={() => setIsOpen(false)}
         style={modalStyles}
-        contentLabel="Example Modal"
+        contentLabel={`Draft score for ${name}`}
       >
-        <BreakdownInfo
-          hero={props.name}
-          reasons={props.reasonList}
-        ></BreakdownInfo>
-        {/* <button onClick={closeModal}>close</button> */}
+        <BreakdownInfo hero={name} reasons={reasons} />
       </Modal>
-    </div>
+    </li>
   )
 }
 
